@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EarthquakeTracker — Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<!-- D3.js for globe -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<!-- topojson for world map -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+
+<style>
+/* ═══════════════════════════════════════════════
+   CSS Variables & Reset
+═══════════════════════════════════════════════ */
+:root {
+  --bg:        #0a0a0f;
+  --surface:   #12121a;
+  --surface2:  #1a1a26;
+  --border:    #1e1e2e;
+  --accent:    #ff4d1c;
+  --accent2:   #ff8c42;
+  --success:   #4ade80;
+  --warn:      #fbbf24;
+  --danger:    #f87171;
+  --info:      #60a5fa;
+  --text:      #e8e8f0;
+  --muted:     #6b6b80;
+  --sidebar-w: 240px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family:'Syne',sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  min-height:100vh;
+  display:flex;
+  overflow-x:hidden;
+}
+::-webkit-scrollbar { width:5px; }
+::-webkit-scrollbar-track { background:var(--bg); }
+::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+
+/* ═══════════════════════════════════════════════
+   SIDEBAR
+═══════════════════════════════════════════════ */
+.sidebar {
+  width:var(--sidebar-w);
+  min-height:100vh;
+  background:var(--surface);
+  border-right:1px solid var(--border);
+  display:flex;
+  flex-direction:column;
+  position:fixed; top:0; left:0; bottom:0;
+  z-index:100;
+  padding:28px 0;
+}
+.sidebar-logo {
+  padding:0 20px 24px;
+  border-bottom:1px solid var(--border);
+}
+.sidebar-logo .icon {
+  width:40px; height:40px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border-radius:10px;
+  display:inline-flex; align-items:center; justify-content:center;
+  font-size:20px;
+  box-shadow:0 0 24px rgba(255,77,28,0.3);
+  margin-bottom:10px;
+}
+.sidebar-logo h2 { font-size:16px; font-weight:800; }
+.sidebar-logo h2 span { color:var(--accent); }
+.sidebar-logo p { font-size:11px; color:var(--muted); margin-top:2px; font-family:'DM Mono',monospace; }
+
+.nav { flex:1; padding:16px 12px; display:flex; flex-direction:column; gap:3px; }
+
+.nav-section-label {
+  font-size:10px; font-weight:700; letter-spacing:1.5px;
+  color:var(--muted); text-transform:uppercase;
+  padding:8px 12px 4px;
+  margin-top:6px;
+}
+
+.nav-item {
+  display:flex; align-items:center; gap:10px;
+  padding:10px 12px;
+  border-radius:10px;
+  cursor:pointer;
+  transition:all .2s;
+  font-size:13px; font-weight:600;
+  color:var(--muted);
+  border:none; background:none; width:100%; text-align:left;
+  position:relative;
+}
+.nav-item:hover { background:var(--surface2); color:var(--text); }
+.nav-item.active { background:rgba(255,77,28,0.14); color:var(--accent); }
+.nav-item .nav-icon { font-size:15px; width:20px; text-align:center; flex-shrink:0; }
+
+/* Globe button special style */
+.nav-item.globe-btn { 
+  background:rgba(96,165,250,0.07);
+  border:1px solid rgba(96,165,250,0.15);
+  color:var(--info);
+  margin-top:4px;
+}
+.nav-item.globe-btn:hover { background:rgba(96,165,250,0.15); border-color:rgba(96,165,250,0.3); }
+.nav-item.globe-btn.active { background:rgba(96,165,250,0.2); border-color:var(--info); color:var(--info); }
+
+.nav-badge {
+  margin-left:auto;
+  background:var(--accent);
+  color:#fff;
+  font-size:10px; font-weight:800;
+  padding:2px 7px;
+  border-radius:20px;
+  font-family:'DM Mono',monospace;
+}
+.nav-badge.blue { background:var(--info); }
+
+.sidebar-footer {
+  padding:16px 20px;
+  border-top:1px solid var(--border);
+}
+.user-info { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+.user-avatar {
+  width:34px; height:34px;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  font-size:14px; font-weight:800; color:#fff; flex-shrink:0;
+}
+.user-name { font-size:13px; font-weight:700; }
+.user-role { font-size:11px; color:var(--muted); font-family:'DM Mono',monospace; }
+.logout-btn {
+  width:100%; padding:8px;
+  background:rgba(255,77,28,0.1);
+  border:1px solid rgba(255,77,28,0.2);
+  border-radius:8px; color:var(--accent);
+  font-family:'Syne',sans-serif; font-size:12px; font-weight:700;
+  cursor:pointer; transition:all .2s;
+}
+.logout-btn:hover { background:rgba(255,77,28,0.2); }
+
+/* ═══════════════════════════════════════════════
+   MAIN CONTENT
+═══════════════════════════════════════════════ */
+.main {
+  margin-left:var(--sidebar-w);
+  flex:1; padding:28px 26px;
+  min-height:100vh; position:relative;
+}
+.main::before {
+  content:'';
+  position:fixed; inset:0; left:var(--sidebar-w);
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size:40px 40px; opacity:0.18;
+  pointer-events:none; z-index:0;
+}
+
+.page { display:none; position:relative; z-index:1; animation:fadeIn .25s ease; }
+.page.active { display:block; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+.page-header {
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:24px;
+}
+.page-title { font-size:24px; font-weight:800; letter-spacing:-0.5px; }
+.page-title span { color:var(--accent); }
+.page-title span.blue { color:var(--info); }
+
+/* ═══════════════════════════════════════════════
+   STAT CARDS
+═══════════════════════════════════════════════ */
+.stats-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+  gap:14px; margin-bottom:24px;
+}
+.stat-card {
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:14px; padding:18px 20px;
+  position:relative; overflow:hidden;
+  transition:transform .2s, border-color .2s;
+}
+.stat-card:hover { transform:translateY(-3px); border-color:rgba(255,77,28,0.3); }
+.stat-card::before {
+  content:''; position:absolute; top:-30px; right:-30px;
+  width:90px; height:90px;
+  background:radial-gradient(circle, rgba(255,77,28,0.08) 0%, transparent 70%);
+}
+.stat-label { font-size:10px; font-weight:700; letter-spacing:1px; color:var(--muted); text-transform:uppercase; margin-bottom:6px; }
+.stat-value { font-size:30px; font-weight:800; font-family:'DM Mono',monospace; }
+.stat-value.accent  { color:var(--accent); }
+.stat-value.success { color:var(--success); }
+.stat-value.warn    { color:var(--warn); }
+.stat-value.blue    { color:var(--info); }
+.stat-icon { position:absolute; top:16px; right:16px; font-size:20px; opacity:0.45; }
+
+/* ═══════════════════════════════════════════════
+   CARDS & TABLES
+═══════════════════════════════════════════════ */
+.card {
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:14px; overflow:hidden; margin-bottom:20px;
+}
+.card-header {
+  padding:14px 18px; border-bottom:1px solid var(--border);
+  display:flex; align-items:center; justify-content:space-between;
+}
+.card-title { font-size:14px; font-weight:800; }
+.card-subtitle { font-size:11px; color:var(--muted); font-family:'DM Mono',monospace; margin-top:2px; }
+
+.search-input {
+  padding:8px 14px;
+  background:var(--bg); border:1px solid var(--border);
+  border-radius:8px; color:var(--text);
+  font-family:'DM Mono',monospace; font-size:13px;
+  outline:none; width:210px; transition:border-color .2s;
+}
+.search-input:focus { border-color:var(--accent); }
+
+table { width:100%; border-collapse:collapse; }
+thead { background:var(--surface2); }
+th { padding:10px 14px; text-align:left; font-size:10px; font-weight:700; letter-spacing:1px; color:var(--muted); text-transform:uppercase; }
+td { padding:11px 14px; font-size:13px; border-top:1px solid var(--border); vertical-align:middle; }
+tbody tr { transition:background .15s; }
+tbody tr:hover { background:var(--surface2); }
+.mono { font-family:'DM Mono',monospace; }
+
+.mag-badge {
+  display:inline-block; padding:3px 9px; border-radius:20px;
+  font-size:12px; font-weight:700; font-family:'DM Mono',monospace;
+}
+.mag-low    { background:rgba(74,222,128,0.12);  color:var(--success); }
+.mag-medium { background:rgba(251,191,36,0.12);  color:var(--warn); }
+.mag-high   { background:rgba(248,113,113,0.12); color:var(--danger); }
+.mag-extreme{ background:rgba(255,77,28,0.2);    color:var(--accent); box-shadow:0 0 10px rgba(255,77,28,0.25); }
+
+.action-btn {
+  padding:5px 11px; border-radius:7px; border:none; cursor:pointer;
+  font-family:'Syne',sans-serif; font-size:11px; font-weight:700;
+  transition:all .18s; white-space:nowrap;
+}
+.btn-save   { background:rgba(96,165,250,0.12);  color:var(--info); }
+.btn-save:hover   { background:rgba(96,165,250,0.25); }
+.btn-saved  { background:rgba(255,77,28,0.12);   color:var(--accent); }
+.btn-saved:hover  { background:rgba(255,77,28,0.25); }
+.btn-fault  { background:rgba(251,191,36,0.12);  color:var(--warn); }
+.btn-fault:hover  { background:rgba(251,191,36,0.25); }
+.btn-delete { background:rgba(248,113,113,0.12); color:var(--danger); }
+.btn-delete:hover { background:rgba(248,113,113,0.25); }
+
+.btn-primary {
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:#fff; border:none; padding:9px 16px; border-radius:8px;
+  cursor:pointer; font-family:'Syne',sans-serif;
+  font-size:13px; font-weight:700; transition:all .2s;
+  box-shadow:0 4px 14px rgba(255,77,28,0.28);
+}
+.btn-primary:hover { transform:translateY(-2px); box-shadow:0 7px 22px rgba(255,77,28,0.42); }
+
+/* ═══════════════════════════════════════════════
+   FORMS
+═══════════════════════════════════════════════ */
+.form-row {
+  display:flex; gap:12px; align-items:flex-end;
+  padding:14px 18px; border-bottom:1px solid var(--border); flex-wrap:wrap;
+}
+.form-group { display:flex; flex-direction:column; gap:5px; }
+.form-group label { font-size:10px; font-weight:700; color:var(--muted); letter-spacing:1px; text-transform:uppercase; }
+.form-group input {
+  padding:8px 12px; background:var(--bg); border:1px solid var(--border);
+  border-radius:8px; color:var(--text); font-family:'DM Mono',monospace;
+  font-size:13px; outline:none; transition:border-color .2s; width:155px;
+}
+.form-group input:focus { border-color:var(--accent); }
+
+/* ═══════════════════════════════════════════════
+   GLOBE PAGE
+═══════════════════════════════════════════════ */
+
+.globe-layout {
+  display:grid;
+  grid-template-columns:1fr 340px;
+  gap:20px;
+  align-items:start;
+}
+
+.globe-container {
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:16px;
+  overflow:hidden;
+  position:relative;
+}
+
+.globe-header {
+  padding:14px 18px;
+  border-bottom:1px solid var(--border);
+  display:flex; align-items:center; justify-content:space-between;
+}
+
+#globe-svg {
+  display:block;
+  width:100%;
+  cursor:grab;
+  background:transparent;
+}
+#globe-svg:active { cursor:grabbing; }
+
+/* Tooltip */
+.globe-tooltip {
+  position:fixed;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:10px 14px;
+  font-size:12px;
+  pointer-events:none;
+  z-index:9000;
+  display:none;
+  max-width:240px;
+  box-shadow:0 8px 24px rgba(0,0,0,0.5);
+}
+.globe-tooltip .tt-place { font-weight:700; color:var(--text); margin-bottom:4px; font-size:13px; }
+.globe-tooltip .tt-mag   { color:var(--accent); font-family:'DM Mono',monospace; font-weight:700; }
+.globe-tooltip .tt-depth { color:var(--muted);  font-family:'DM Mono',monospace; font-size:11px; margin-top:2px; }
+
+/* Legend */
+.globe-legend {
+  position:absolute; right:16px; top:60px;
+  display:flex; flex-direction:column; align-items:center; gap:4px;
+}
+.legend-label { font-size:10px; color:var(--muted); font-family:'DM Mono',monospace; }
+.legend-bar {
+  width:12px; height:160px;
+  border-radius:6px;
+  background:linear-gradient(to bottom, #ff0000, #ff6600, #ffaa00, #ffdd00, #ffffff);
+}
+.legend-ticks {
+  display:flex; flex-direction:column;
+  justify-content:space-between; height:160px;
+  font-size:10px; font-family:'DM Mono',monospace; color:var(--muted);
+  margin-left:4px;
+}
+
+/* Globe controls */
+.globe-controls {
+  position:absolute; left:16px; bottom:16px;
+  display:flex; gap:8px;
+}
+.globe-ctrl-btn {
+  width:32px; height:32px;
+  background:var(--surface2); border:1px solid var(--border);
+  border-radius:8px; color:var(--text); cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
+  font-size:14px; transition:all .15s;
+}
+.globe-ctrl-btn:hover { background:var(--border); border-color:var(--accent); color:var(--accent); }
+
+/* Globe stats panel */
+.globe-stats-panel { display:flex; flex-direction:column; gap:14px; }
+
+.globe-stat-card {
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:12px; padding:16px 18px;
+}
+.globe-stat-card .gs-label { font-size:10px; font-weight:700; letter-spacing:1px; color:var(--muted); text-transform:uppercase; margin-bottom:6px; }
+.globe-stat-card .gs-value { font-size:28px; font-weight:800; font-family:'DM Mono',monospace; }
+
+.globe-recent {
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:12px; overflow:hidden;
+}
+.globe-recent-header {
+  padding:12px 16px; border-bottom:1px solid var(--border);
+  font-size:13px; font-weight:800;
+}
+.globe-recent-list { max-height:360px; overflow-y:auto; }
+.globe-recent-item {
+  padding:10px 16px; border-bottom:1px solid var(--border);
+  cursor:pointer; transition:background .15s;
+  display:flex; align-items:center; gap:10px;
+}
+.globe-recent-item:hover { background:var(--surface2); }
+.globe-recent-item:last-child { border:none; }
+.gri-dot {
+  width:8px; height:8px; border-radius:50%; flex-shrink:0;
+}
+.gri-info { flex:1; min-width:0; }
+.gri-place { font-size:12px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.gri-meta  { font-size:10px; color:var(--muted); font-family:'DM Mono',monospace; margin-top:2px; }
+.gri-mag   { font-family:'DM Mono',monospace; font-size:13px; font-weight:700; flex-shrink:0; }
+
+/* Mag filter */
+.mag-filter-bar {
+  padding:12px 18px; border-bottom:1px solid var(--border);
+  display:flex; gap:8px; align-items:center; flex-wrap:wrap;
+}
+.mag-filter-bar label { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:0.8px; }
+.mag-filter-bar input[type="range"] {
+  width:100px; accent-color:var(--accent); cursor:pointer;
+}
+#mag-filter-val { font-family:'DM Mono',monospace; font-size:12px; color:var(--accent); font-weight:700; }
+
+/* ═══════════════════════════════════════════════
+   MODAL (Fault Line Result)
+═══════════════════════════════════════════════ */
+.modal-overlay {
+  display:none; position:fixed; inset:0;
+  background:rgba(0,0,0,0.75); z-index:1000;
+  align-items:center; justify-content:center;
+  backdrop-filter:blur(4px);
+}
+.modal-overlay.open { display:flex; }
+.modal {
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:18px; padding:28px; max-width:420px; width:90%;
+  animation:slideUp .3s ease;
+}
+@keyframes slideUp { from{transform:translateY(18px);opacity:0} to{transform:translateY(0);opacity:1} }
+.modal h3 { font-size:17px; font-weight:800; margin-bottom:18px; }
+.modal-row {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:9px 0; border-bottom:1px solid var(--border); font-size:13px;
+}
+.modal-row:last-of-type { border:none; }
+.modal-row .key { color:var(--muted); font-weight:600; }
+.modal-row .val { font-family:'DM Mono',monospace; color:var(--accent); font-weight:700; }
+.modal-close {
+  width:100%; margin-top:18px; padding:10px;
+  background:var(--surface2); border:1px solid var(--border);
+  border-radius:9px; color:var(--text); cursor:pointer;
+  font-family:'Syne',sans-serif; font-weight:700; font-size:14px; transition:all .2s;
+}
+.modal-close:hover { background:var(--border); }
+
+/* ═══════════════════════════════════════════════
+   ALERTS & LOGS
+═══════════════════════════════════════════════ */
+.alert-item {
+  padding:13px 18px; border-bottom:1px solid var(--border);
+  display:flex; align-items:flex-start; gap:12px;
+}
+.alert-item:last-child { border:none; }
+.alert-dot { width:9px; height:9px; border-radius:50%; margin-top:4px; flex-shrink:0; }
+.dot-danger  { background:var(--danger);  box-shadow:0 0 7px rgba(248,113,113,0.5); }
+.dot-warn    { background:var(--warn);    box-shadow:0 0 7px rgba(251,191,36,0.5); }
+.dot-success { background:var(--success); box-shadow:0 0 7px rgba(74,222,128,0.5); }
+.dot-info    { background:var(--info);    box-shadow:0 0 7px rgba(96,165,250,0.5); }
+.alert-content { flex:1; }
+.alert-title { font-size:13px; font-weight:700; }
+.alert-meta  { font-size:11px; color:var(--muted); font-family:'DM Mono',monospace; margin-top:3px; }
+
+.empty-state { padding:40px 20px; text-align:center; color:var(--muted); }
+.empty-state .empty-icon { font-size:32px; margin-bottom:10px; }
+.empty-state p { font-size:13px; }
+
+/* ═══════════════════════════════════════════════
+   TOAST
+═══════════════════════════════════════════════ */
+#toast-container { position:fixed; bottom:22px; right:22px; z-index:9999; display:flex; flex-direction:column; gap:8px; }
+.toast {
+  padding:11px 16px; border-radius:9px; font-size:13px; font-weight:700;
+  animation:toastIn .3s ease; max-width:300px;
+}
+@keyframes toastIn { from{transform:translateX(38px);opacity:0} to{transform:translateX(0);opacity:1} }
+.toast.success { background:rgba(74,222,128,0.13);  border:1px solid rgba(74,222,128,0.3);  color:var(--success); }
+.toast.error   { background:rgba(248,113,113,0.13); border:1px solid rgba(248,113,113,0.3); color:var(--danger); }
+.toast.info    { background:rgba(96,165,250,0.13);  border:1px solid rgba(96,165,250,0.3);  color:var(--info); }
+
+.spinner {
+  display:inline-block; width:15px; height:15px;
+  border:2px solid var(--border); border-top-color:var(--accent);
+  border-radius:50%; animation:spin .7s linear infinite; vertical-align:middle;
+}
+@keyframes spin { to{transform:rotate(360deg)} }
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════ SIDEBAR ════════════════════════ -->
+<nav class="sidebar">
+  <div class="sidebar-logo">
+    <div class="icon">🌍</div>
+    <h2>Earthquake<span>Tracker</span></h2>
+    <p>USGS Live Feed</p>
+  </div>
+
+  <div class="nav">
+    <div class="nav-section-label">Views</div>
+
+    <button class="nav-item active" onclick="showPage('dashboard', this)">
+      <span class="nav-icon">📊</span> Dashboard
+    </button>
+
+    <button class="nav-item globe-btn" onclick="showPage('globe', this)">
+      <span class="nav-icon">🌐</span> Globe View
+    </button>
+
+    <div class="nav-section-label">My Data</div>
+
+    <button class="nav-item" onclick="showPage('saved', this)">
+      <span class="nav-icon">🔖</span> Saved
+      <span class="nav-badge" id="saved-count">0</span>
+    </button>
+    <button class="nav-item" onclick="showPage('alerts', this)">
+      <span class="nav-icon">🔔</span> Alert Filters
+    </button>
+    <button class="nav-item" onclick="showPage('auto-alerts', this)">
+      <span class="nav-icon">⚠️</span> Auto Alerts
+      <span class="nav-badge" id="auto-count">0</span>
+    </button>
+    <button class="nav-item" onclick="showPage('activity', this)">
+      <span class="nav-icon">📋</span> Activity Log
+    </button>
+  </div>
+
+  <div class="sidebar-footer">
+    <div class="user-info">
+      <div class="user-avatar" id="avatar-letter">U</div>
+      <div>
+        <div class="user-name" id="sidebar-username">User</div>
+        <div class="user-role" id="sidebar-role">member</div>
+      </div>
+    </div>
+    <button class="logout-btn" onclick="doLogout()">Sign Out</button>
+  </div>
+</nav>
+
+<!-- ════════════════════════ MAIN ════════════════════════ -->
+<main class="main">
+
+  <!-- ── DASHBOARD PAGE ── -->
+  <div id="page-dashboard" class="page active">
+    <div class="page-header">
+      <div>
+        <div class="page-title">Live <span>Dashboard</span></div>
+        <div style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:3px" id="last-sync">Syncing...</div>
+      </div>
+      <button class="btn-primary" onclick="loadData()">↺ Refresh</button>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon">🌐</div>
+        <div class="stat-label">Total Earthquakes</div>
+        <div class="stat-value accent" id="stat-total">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">📈</div>
+        <div class="stat-label">Highest Magnitude</div>
+        <div class="stat-value warn" id="stat-max">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">📉</div>
+        <div class="stat-label">Average Magnitude</div>
+        <div class="stat-value success" id="stat-avg">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon">🔖</div>
+        <div class="stat-label">Saved by You</div>
+        <div class="stat-value blue" id="stat-saved">—</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Recent Earthquakes</div>
+          <div class="card-subtitle">Last 100 events · sorted by time</div>
+        </div>
+        <input class="search-input" id="search-input" placeholder="🔍 Search location..." oninput="filterTable()">
+      </div>
+      <div style="overflow-x:auto">
+        <table id="quake-table">
+          <thead>
+            <tr>
+              <th>Location</th>
+              <th>Magnitude</th>
+              <th>Depth (km)</th>
+              <th>Time (UTC)</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="quake-tbody">
+            <tr><td colspan="5" style="text-align:center;padding:36px;color:var(--muted)">
+              <span class="spinner"></span> Loading earthquakes...
+            </td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════
+       GLOBE VIEW PAGE
+  ══════════════════════════════════════ -->
+  <div id="page-globe" class="page">
+    <div class="page-header">
+      <div>
+        <div class="page-title">Globe <span class="blue">View</span></div>
+        <div style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:3px">
+          Drag to rotate · Scroll to zoom · Hover for details
+        </div>
+      </div>
+      <button class="btn-primary" onclick="resetGlobe()">⟳ Reset View</button>
+    </div>
+
+    <div class="globe-layout">
+
+      <!-- Globe SVG -->
+      <div class="globe-container">
+        <div class="globe-header">
+          <div>
+            <div class="card-title">GLOBAL EARTHQUAKE SENTINEL</div>
+            <div class="card-subtitle" id="globe-quake-count">Loading quake data...</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-size:11px;color:var(--muted)">Min Mag:</span>
+            <input type="range" id="mag-slider" min="0" max="7" step="0.5" value="0"
+              style="width:90px;accent-color:var(--info);cursor:pointer"
+              oninput="updateMagFilter(this.value)">
+            <span id="mag-filter-val" style="font-family:'DM Mono',monospace;font-size:12px;color:var(--info);font-weight:700;min-width:24px">0</span>
+          </div>
+        </div>
+
+        <div style="position:relative">
+          <svg id="globe-svg" viewBox="0 0 800 600"></svg>
+
+          <!-- Magnitude legend -->
+          <div class="globe-legend">
+            <div class="legend-label">Magnitude</div>
+            <div style="display:flex;gap:4px;align-items:stretch">
+              <div class="legend-bar"></div>
+              <div class="legend-ticks">
+                <span>7</span>
+                <span>6</span>
+                <span>5</span>
+                <span>4</span>
+                <span>3</span>
+                <span>2</span>
+                <span>1</span>
+                <span>0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Controls -->
+          <div class="globe-controls">
+            <button class="globe-ctrl-btn" onclick="rotateGlobe(-30,0)" title="Rotate Left">◀</button>
+            <button class="globe-ctrl-btn" onclick="rotateGlobe(30,0)"  title="Rotate Right">▶</button>
+            <button class="globe-ctrl-btn" onclick="rotateGlobe(0,-20)" title="Tilt Up">▲</button>
+            <button class="globe-ctrl-btn" onclick="rotateGlobe(0,20)"  title="Tilt Down">▼</button>
+            <button class="globe-ctrl-btn" onclick="zoomGlobe(1.2)" title="Zoom In">+</button>
+            <button class="globe-ctrl-btn" onclick="zoomGlobe(0.83)" title="Zoom Out">−</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Side panel -->
+      <div class="globe-stats-panel">
+        <!-- Stats -->
+        <div class="globe-stat-card">
+          <div class="gs-label">Total Quakes (24H)</div>
+          <div class="gs-value accent" id="g-total">—</div>
+        </div>
+        <div class="globe-stat-card">
+          <div class="gs-label">Max Magnitude</div>
+          <div class="gs-value warn" id="g-max">—</div>
+        </div>
+        <div class="globe-stat-card">
+          <div class="gs-label">Avg Magnitude</div>
+          <div class="gs-value success" id="g-avg">—</div>
+        </div>
+
+        <!-- Recent list -->
+        <div class="globe-recent">
+          <div class="globe-recent-header">🔴 Recent High-Mag Events</div>
+          <div class="globe-recent-list" id="globe-recent-list">
+            <div class="empty-state"><p>Loading...</p></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── SAVED PAGE ── -->
+  <div id="page-saved" class="page">
+    <div class="page-header">
+      <div class="page-title">Saved <span>Earthquakes</span></div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Your Bookmarks</div>
+          <div class="card-subtitle">Earthquakes saved for reference</div>
+        </div>
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Location</th><th>Magnitude</th><th>Depth (km)</th>
+              <th>Event Time</th><th>Saved At</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="saved-tbody">
+            <tr><td colspan="6"><div class="empty-state"><div class="empty-icon">🔖</div><p>No saved earthquakes yet.</p></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── ALERTS PAGE ── -->
+  <div id="page-alerts" class="page">
+    <div class="page-header">
+      <div class="page-title">Alert <span>Filters</span></div>
+      <button class="btn-primary" onclick="toggleAddFilter()">+ New Filter</button>
+    </div>
+
+    <div class="card" id="add-filter-card" style="display:none">
+      <div class="card-header"><div class="card-title">Create Alert Filter</div></div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Min Magnitude</label>
+          <input type="number" id="filter-mag" step="0.1" min="0" max="10" value="4.0" placeholder="e.g. 4.5">
+        </div>
+        <div class="form-group">
+          <label>Location Keyword</label>
+          <input type="text" id="filter-keyword" placeholder="e.g. Japan">
+        </div>
+        <button class="btn-primary" onclick="addFilter()" style="height:38px;align-self:flex-end">Add Filter</button>
+        <button class="action-btn btn-delete" onclick="toggleAddFilter()" style="height:38px;align-self:flex-end;padding:5px 12px">Cancel</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Your Filters</div>
+        <div class="card-subtitle">Active alert subscriptions</div>
+      </div>
+      <table>
+        <thead><tr><th>Min Magnitude</th><th>Location Keyword</th><th>Status</th><th>Created</th><th>Action</th></tr></thead>
+        <tbody id="filters-tbody">
+          <tr><td colspan="5"><div class="empty-state"><div class="empty-icon">🔔</div><p>No filters yet.</p></div></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── AUTO ALERTS PAGE ── -->
+  <div id="page-auto-alerts" class="page">
+    <div class="page-header">
+      <div>
+        <div class="page-title">Auto <span>Alerts</span></div>
+        <div style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:3px">SQL trigger fires when magnitude &gt; 6.5</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">High Magnitude Events</div>
+        <div class="card-subtitle">Auto-generated by database trigger</div>
+      </div>
+      <div id="auto-alerts-list">
+        <div class="empty-state"><div class="empty-icon">⚠️</div><p>No auto alerts yet. These appear when M &gt; 6.5 earthquakes are detected.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── ACTIVITY PAGE ── -->
+  <div id="page-activity" class="page">
+    <div class="page-header">
+      <div class="page-title">Activity <span>Log</span></div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Your Recent Actions</div>
+        <div class="card-subtitle">Last 50 events</div>
+      </div>
+      <div id="activity-list">
+        <div class="empty-state"><div class="empty-icon">📋</div><p>No activity recorded yet.</p></div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- ════════════ FAULT LINE MODAL ════════════ -->
+<div class="modal-overlay" id="fault-modal">
+  <div class="modal">
+    <h3>🗺️ Nearest Fault Line</h3>
+    <div class="modal-row"><span class="key">Earthquake</span><span class="val" id="m-place">—</span></div>
+    <div class="modal-row"><span class="key">Fault Name</span><span class="val" id="m-fault">—</span></div>
+    <div class="modal-row"><span class="key">Region</span>    <span class="val" id="m-region">—</span></div>
+    <div class="modal-row"><span class="key">Distance</span>  <span class="val" id="m-dist">—</span></div>
+    <button class="modal-close" onclick="closeFaultModal()">Close</button>
+  </div>
+</div>
+
+<!-- Globe tooltip -->
+<div class="globe-tooltip" id="globe-tooltip">
+  <div class="tt-place" id="tt-place"></div>
+  <div class="tt-mag"   id="tt-mag"></div>
+  <div class="tt-depth" id="tt-depth"></div>
+</div>
+
+<!-- Toast -->
+<div id="toast-container"></div>
+
+
+<script>
+/* ════════════════════════════════════════════════
+   STATE
+════════════════════════════════════════════════ */
+let allQuakes   = [];
+let savedIds    = new Set();
+let currentPage = 'dashboard';
+let globeBuilt  = false;
+
+/* ════════════════════════════════════════════════
+   INIT
+════════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  const username = '{{ username }}';
+  const role     = '{{ role }}';
+  document.getElementById('sidebar-username').textContent = username;
+  document.getElementById('sidebar-role').textContent     = role;
+  document.getElementById('avatar-letter').textContent    = username.charAt(0).toUpperCase();
+
+  loadData();
+  loadAutoAlerts();
+  loadActivity();
+  loadFilters();
+  loadSaved();
+});
+
+/* ════════════════════════════════════════════════
+   PAGE NAV
+════════════════════════════════════════════════ */
+function showPage(page, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+  document.getElementById(`page-${page}`).classList.add('active');
+  if (btn) btn.classList.add('active');
+  currentPage = page;
+
+  if (page === 'globe') {
+    if (!globeBuilt && allQuakes.length > 0) buildGlobe();
+    else if (globeBuilt) updateGlobePoints();
+  }
+  if (page === 'saved')    loadSaved();
+  if (page === 'activity') loadActivity();
+  if (page === 'auto-alerts') loadAutoAlerts();
+  if (page === 'alerts')   loadFilters();
+}
+
+/* ════════════════════════════════════════════════
+   DATA LOADING
+════════════════════════════════════════════════ */
+async function loadData() {
+  document.getElementById('last-sync').textContent = 'Syncing with USGS...';
+  try {
+    // Trigger a fresh USGS sync, then fetch stats
+    await fetch('/api/sync', {method:'POST'}).catch(()=>{});
+    const res  = await fetch('/api/stats');
+    if (res.status === 401) { location.href='/login'; return; }
+    const data = await res.json();
+
+    allQuakes = data.earthquakes;
+    savedIds  = new Set(data.saved_ids);
+    const s   = data.stats;
+
+    document.getElementById('stat-total').textContent = s.total || 0;
+    document.getElementById('stat-max').textContent   = s.max_mag ? parseFloat(s.max_mag).toFixed(1) : '—';
+    document.getElementById('stat-avg').textContent   = s.avg_mag ? parseFloat(s.avg_mag).toFixed(2) : '—';
+    document.getElementById('stat-saved').textContent = savedIds.size;
+    document.getElementById('saved-count').textContent = savedIds.size;
+    document.getElementById('last-sync').textContent  = `Last sync: ${new Date().toLocaleTimeString()}`;
+
+    // Globe stats
+    document.getElementById('g-total').textContent = s.total || 0;
+    document.getElementById('g-max').textContent   = s.max_mag ? parseFloat(s.max_mag).toFixed(1) : '—';
+    document.getElementById('g-avg').textContent   = s.avg_mag ? parseFloat(s.avg_mag).toFixed(2) : '—';
+
+    renderTable(allQuakes);
+    populateGlobeRecentList();
+    if (globeBuilt) updateGlobePoints();
+
+  } catch(e) {
+    toast('Failed to load data', 'error');
+  }
+}
+
+/* ════════════════════════════════════════════════
+   TABLE RENDERING
+════════════════════════════════════════════════ */
+function magClass(m) {
+  if (m >= 7) return 'mag-extreme';
+  if (m >= 5) return 'mag-high';
+  if (m >= 3) return 'mag-medium';
+  return 'mag-low';
+}
+
+function magColor(m) {
+  if (m >= 6) return '#ff4d1c';
+  if (m >= 5) return '#ff6600';
+  if (m >= 4) return '#ff9900';
+  if (m >= 3) return '#ffcc00';
+  if (m >= 2) return '#d4d4d4';
+  return '#888';
+}
+
+function renderTable(quakes) {
+  const tbody = document.getElementById('quake-tbody');
+  if (!quakes.length) {
+    tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state"><div class="empty-icon">🌐</div><p>No earthquakes found.</p></div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = quakes.map(q => {
+    const isSaved = savedIds.has(q.id);
+    const mClass  = magClass(q.magnitude || 0);
+    return `<tr>
+      <td style="max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${q.place}">${q.place || '—'}</td>
+      <td><span class="mag-badge ${mClass}">${q.magnitude != null ? parseFloat(q.magnitude).toFixed(1) : '—'}</span></td>
+      <td class="mono">${q.depth != null ? parseFloat(q.depth).toFixed(1) : '—'}</td>
+      <td class="mono" style="font-size:11px">${q.occurred_at || '—'}</td>
+      <td style="display:flex;gap:6px;white-space:nowrap">
+        <button class="action-btn ${isSaved ? 'btn-saved' : 'btn-save'}"
+          onclick="toggleSave('${q.id}', this)">${isSaved ? '★ Saved' : '☆ Save'}</button>
+        <button class="action-btn btn-fault"
+          onclick="showFaultLine('${q.id}')">📍 Fault</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function filterTable() {
+  const q = document.getElementById('search-input').value.toLowerCase();
+  renderTable(allQuakes.filter(e => (e.place || '').toLowerCase().includes(q)));
+}
+
+/* ════════════════════════════════════════════════
+   SAVE / UNSAVE
+════════════════════════════════════════════════ */
+async function toggleSave(eqId, btn) {
+  const isSaved = savedIds.has(eqId);
+  const url     = isSaved ? '/api/unsave_earthquake' : '/api/save_earthquake';
+  const res     = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({eq_id:eqId})});
+  const data    = await res.json();
+  if (data.success) {
+    if (isSaved) { savedIds.delete(eqId); btn.className='action-btn btn-save'; btn.textContent='☆ Save'; }
+    else         { savedIds.add(eqId);    btn.className='action-btn btn-saved'; btn.textContent='★ Saved'; }
+    const n = savedIds.size;
+    document.getElementById('stat-saved').textContent   = n;
+    document.getElementById('saved-count').textContent  = n;
+    toast(data.message, 'success');
+    if (currentPage === 'saved') loadSaved();
+  } else {
+    toast(data.message, 'info');
+  }
+}
+
+async function loadSaved() {
+  const res  = await fetch('/api/saved_earthquakes');
+  if (res.status === 401) return;
+  const data = await res.json();
+  const tbody = document.getElementById('saved-tbody');
+  if (!data.saved || !data.saved.length) {
+    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="empty-icon">🔖</div><p>No saved earthquakes yet.</p></div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = data.saved.map(q => `<tr>
+    <td style="max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${q.place||'—'}</td>
+    <td><span class="mag-badge ${magClass(q.magnitude||0)}">${q.magnitude!=null?parseFloat(q.magnitude).toFixed(1):'—'}</span></td>
+    <td class="mono">${q.depth!=null?parseFloat(q.depth).toFixed(1):'—'}</td>
+    <td class="mono" style="font-size:11px">${q.occurred_at||'—'}</td>
+    <td class="mono" style="font-size:11px">${q.saved_at||'—'}</td>
+    <td><button class="action-btn btn-delete" onclick="removeSaved('${q.id}')">✕ Remove</button></td>
+  </tr>`).join('');
+}
+
+async function removeSaved(eqId) {
+  const res  = await fetch('/api/unsave_earthquake', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({eq_id:eqId})});
+  const data = await res.json();
+  if (data.success) {
+    toast('Bookmark removed','info');
+    savedIds.delete(eqId);
+    document.getElementById('stat-saved').textContent  = savedIds.size;
+    document.getElementById('saved-count').textContent = savedIds.size;
+    loadSaved();
+  }
+}
+
+/* ════════════════════════════════════════════════
+   ALERT FILTERS
+════════════════════════════════════════════════ */
+function toggleAddFilter() {
+  const c = document.getElementById('add-filter-card');
+  c.style.display = c.style.display === 'none' ? 'block' : 'none';
+}
+
+async function addFilter() {
+  const min_magnitude    = parseFloat(document.getElementById('filter-mag').value) || 4.0;
+  const location_keyword = document.getElementById('filter-keyword').value.trim();
+  const res  = await fetch('/api/alert_filters', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({min_magnitude, location_keyword})});
+  const data = await res.json();
+  if (data.success) {
+    toast(data.message, 'success');
+    document.getElementById('add-filter-card').style.display = 'none';
+    document.getElementById('filter-mag').value     = '4.0';
+    document.getElementById('filter-keyword').value = '';
+    loadFilters();
+  }
+}
+
+async function loadFilters() {
+  const res  = await fetch('/api/alert_filters');
+  if (res.status === 401) return;
+  const data = await res.json();
+  const tbody = document.getElementById('filters-tbody');
+  if (!data.filters || !data.filters.length) {
+    tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state"><div class="empty-icon">🔔</div><p>No filters yet.</p></div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = data.filters.map(f => `<tr>
+    <td><span class="mag-badge ${magClass(f.min_magnitude)}">&ge; ${parseFloat(f.min_magnitude).toFixed(1)}</span></td>
+    <td>${f.location_keyword || '<span style="color:var(--muted)">Any</span>'}</td>
+    <td><span style="color:${f.is_active?'var(--success)':'var(--muted)'};font-size:12px;font-weight:700">${f.is_active?'● Active':'○ Inactive'}</span></td>
+    <td class="mono" style="font-size:11px">${f.created_at||'—'}</td>
+    <td><button class="action-btn btn-delete" onclick="deleteFilter(${f.filter_id})">✕ Delete</button></td>
+  </tr>`).join('');
+}
+
+async function deleteFilter(id) {
+  await fetch(`/api/alert_filters/${id}`, {method:'DELETE'});
+  toast('Filter deleted', 'info');
+  loadFilters();
+}
+
+/* ════════════════════════════════════════════════
+   AUTO ALERTS
+════════════════════════════════════════════════ */
+async function loadAutoAlerts() {
+  const res  = await fetch('/api/auto_alerts');
+  if (res.status === 401) return;
+  const data = await res.json();
+  const el   = document.getElementById('auto-alerts-list');
+  document.getElementById('auto-count').textContent = data.alerts ? data.alerts.length : 0;
+  if (!data.alerts || !data.alerts.length) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-icon">⚠️</div><p>No auto alerts yet.</p></div>`;
+    return;
+  }
+  el.innerHTML = data.alerts.map(a => `
+    <div class="alert-item">
+      <div class="alert-dot dot-danger"></div>
+      <div class="alert-content">
+        <div class="alert-title">M${parseFloat(a.magnitude).toFixed(1)} — ${a.place||'Unknown'}</div>
+        <div class="alert-meta">Triggered at ${a.triggered_at} · ID: ${a.eq_id}</div>
+      </div>
+      <span class="mag-badge mag-extreme">M${parseFloat(a.magnitude).toFixed(1)}</span>
+    </div>`).join('');
+}
+
+/* ════════════════════════════════════════════════
+   ACTIVITY LOG
+════════════════════════════════════════════════ */
+async function loadActivity() {
+  const res  = await fetch('/api/activity_log');
+  if (res.status === 401) return;
+  const data = await res.json();
+  const el   = document.getElementById('activity-list');
+  if (!data.logs || !data.logs.length) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-icon">📋</div><p>No activity recorded yet.</p></div>`;
+    return;
+  }
+  const iconMap = {'Logged in':'🔑','Logged out':'🚪','Registered':'🎉','Saved':'🔖','Removed':'✕','Added':'➕'};
+  el.innerHTML = data.logs.map(l => {
+    const icon      = Object.entries(iconMap).find(([k]) => l.action.includes(k))?.[1] || '📌';
+    const dotClass  = l.action.includes('Saved')?'dot-info':l.action.includes('Logged')?'dot-success':'dot-warn';
+    return `<div class="alert-item">
+      <div class="alert-dot ${dotClass}"></div>
+      <div class="alert-content">
+        <div class="alert-title">${icon} ${l.action}</div>
+        <div class="alert-meta">${l.created_at} · IP: ${l.ip_address||'—'}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ════════════════════════════════════════════════
+   FAULT LINE MODAL
+════════════════════════════════════════════════ */
+async function showFaultLine(eqId) {
+  toast('Calculating nearest fault line...', 'info');
+  const res  = await fetch(`/api/nearest_fault/${eqId}`);
+  const data = await res.json();
+  if (data.error) { toast(data.error, 'error'); return; }
+  document.getElementById('m-place').textContent  = (data.place || eqId).substring(0,35);
+  document.getElementById('m-fault').textContent  = data.nearest_fault || '—';
+  document.getElementById('m-region').textContent = data.region || '—';
+  document.getElementById('m-dist').textContent   = data.distance_km + ' km';
+  document.getElementById('fault-modal').classList.add('open');
+}
+function closeFaultModal() { document.getElementById('fault-modal').classList.remove('open'); }
+document.getElementById('fault-modal').addEventListener('click', e => {
+  if (e.target === e.currentTarget) closeFaultModal();
+});
+
+/* ════════════════════════════════════════════════
+   LOGOUT
+════════════════════════════════════════════════ */
+async function doLogout() {
+  await fetch('/api/logout', {method:'POST'});
+  location.href = '/login';
+}
+
+/* ════════════════════════════════════════════════
+   TOAST
+════════════════════════════════════════════════ */
+function toast(msg, type='info') {
+  const c = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className   = `toast ${type}`;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+
+/* ════════════════════════════════════════════════
+   ████████████████████████████████████████
+   GLOBE VIEW  —  D3 Orthographic Projection
+   ████████████████████████████████████████
+════════════════════════════════════════════════ */
+let projection, path, geoPath, svg, g, gLand, gGraticule, gPoints;
+let currentRotation = [0, -20];
+let currentScale    = 240;
+let minMagFilter    = 0;
+let isDragging      = false;
+let dragStart       = null;
+let rotationStart   = null;
+let worldData       = null;
+
+function magToRadius(m) {
+  return Math.max(2, Math.min(14, (m || 0) * 2.2));
+}
+
+function magToColor(m) {
+  const t = Math.max(0, Math.min(1, (m || 0) / 7));
+  // white → yellow → orange → red
+  if (t < 0.33) {
+    const r = Math.round(200 + 55 * (t / 0.33));
+    const g2 = Math.round(200 + 55 * (t / 0.33));
+    const b  = Math.round(200 - 200 * (t / 0.33));
+    return `rgb(${r},${g2},${b})`;
+  } else if (t < 0.66) {
+    const r  = 255;
+    const g2 = Math.round(200 - 100 * ((t - 0.33) / 0.33));
+    return `rgb(${r},${g2},0)`;
+  } else {
+    const r  = 255;
+    const g2 = Math.round(100 - 100 * ((t - 0.66) / 0.34));
+    return `rgb(${r},${g2},0)`;
+  }
+}
+
+async function buildGlobe() {
+  globeBuilt = true;
+  const W = 800, H = 600;
+
+  svg = d3.select('#globe-svg')
+    .attr('width', W)
+    .attr('height', H);
+  svg.selectAll('*').remove();
+
+  // Defs — ocean gradient
+  const defs = svg.append('defs');
+  const radGrad = defs.append('radialGradient')
+    .attr('id','ocean-grad')
+    .attr('cx','40%').attr('cy','35%');
+  radGrad.append('stop').attr('offset','0%').attr('stop-color','#1a1f35');
+  radGrad.append('stop').attr('offset','100%').attr('stop-color','#0a0c18');
+
+  // ocean sphere
+  svg.append('circle')
+    .attr('cx', W/2).attr('cy', H/2).attr('r', currentScale)
+    .attr('fill','url(#ocean-grad)')
+    .attr('stroke','#2a2a4a').attr('stroke-width','1.5');
+
+  g = svg.append('g');
+
+  projection = d3.geoOrthographic()
+    .scale(currentScale)
+    .translate([W/2, H/2])
+    .rotate(currentRotation)
+    .clipAngle(90);
+
+  path = d3.geoPath().projection(projection);
+
+  // Graticule
+  gGraticule = g.append('g').attr('class','graticule-g');
+  const graticule = d3.geoGraticule()();
+  gGraticule.append('path')
+    .datum(graticule)
+    .attr('fill','none')
+    .attr('stroke','rgba(255,255,255,0.05)')
+    .attr('stroke-width','0.5')
+    .attr('d', path);
+
+  // Land
+  gLand = g.append('g').attr('class','land-g');
+
+  // Points layer
+  gPoints = g.append('g').attr('class','points-g');
+
+  // Load world topojson
+  try {
+    const topoData = await d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+    worldData = topoData;
+    const countries = topojson.feature(topoData, topoData.objects.countries);
+    const borders   = topojson.mesh(topoData, topoData.objects.countries, (a,b) => a !== b);
+
+    gLand.append('path')
+      .datum(countries)
+      .attr('fill','#2a2a3e')
+      .attr('stroke','none')
+      .attr('d', path);
+
+    gLand.append('path')
+      .datum(borders)
+      .attr('fill','none')
+      .attr('stroke','rgba(150,150,200,0.25)')
+      .attr('stroke-width','0.5')
+      .attr('d', path);
+
+  } catch(e) {
+    console.warn('Could not load world atlas:', e);
+  }
+
+  updateGlobePoints();
+  setupGlobeDrag();
+  setupGlobeZoom();
+  updateGlobeQuakeCount();
+}
+
+function updateGlobePoints() {
+  if (!gPoints) return;
+  gPoints.selectAll('*').remove();
+
+  const filtered = allQuakes.filter(q =>
+    q.latitude != null && q.longitude != null &&
+    (q.magnitude || 0) >= minMagFilter
+  );
+
+  const tooltip = document.getElementById('globe-tooltip');
+
+  filtered.forEach(q => {
+    const [x, y] = projection([q.longitude, q.latitude]);
+    if (x == null || isNaN(x)) return;
+
+    // Check if point is on visible side
+    const visible = d3.geoDistance(
+      [q.longitude, q.latitude],
+      projection.invert([800/2, 600/2])
+    ) < Math.PI / 2;
+
+    if (!visible) return;
+
+    const r   = magToRadius(q.magnitude);
+    const col = magToColor(q.magnitude);
+
+    const circle = gPoints.append('circle')
+      .attr('cx', x).attr('cy', y)
+      .attr('r', r)
+      .attr('fill', col)
+      .attr('fill-opacity', 0.82)
+      .attr('stroke', '#fff')
+      .attr('stroke-width', 0.4)
+      .style('cursor','pointer');
+
+    // Pulse ring for large quakes
+    if ((q.magnitude || 0) >= 5) {
+      gPoints.append('circle')
+        .attr('cx', x).attr('cy', y)
+        .attr('r', r + 3)
+        .attr('fill','none')
+        .attr('stroke', col)
+        .attr('stroke-width','1')
+        .attr('stroke-opacity','0.4');
+    }
+
+    circle
+      .on('mousemove', function(event) {
+        tooltip.style.display = 'block';
+        tooltip.style.left    = (event.clientX + 14) + 'px';
+        tooltip.style.top     = (event.clientY - 10) + 'px';
+        document.getElementById('tt-place').textContent = q.place || 'Unknown';
+        document.getElementById('tt-mag').textContent   = `Magnitude: ${q.magnitude != null ? parseFloat(q.magnitude).toFixed(1) : '—'}`;
+        document.getElementById('tt-depth').textContent = `Depth: ${q.depth != null ? parseFloat(q.depth).toFixed(1) + ' km' : '—'}`;
+      })
+      .on('mouseleave', function() {
+        tooltip.style.display = 'none';
+      })
+      .on('click', function() {
+        tooltip.style.display = 'none';
+        showFaultLine(q.id);
+      });
+  });
+
+  updateGlobeQuakeCount();
+}
+
+function updateGlobeQuakeCount() {
+  const count = allQuakes.filter(q =>
+    q.latitude != null && q.longitude != null &&
+    (q.magnitude || 0) >= minMagFilter
+  ).length;
+  const el = document.getElementById('globe-quake-count');
+  if (el) el.textContent = `Showing ${count} earthquakes · magnitude ≥ ${minMagFilter}`;
+}
+
+function redrawGlobe() {
+  if (!projection) return;
+  projection.rotate(currentRotation).scale(currentScale);
+
+  // Redraw ocean circle
+  svg.select('circle').attr('r', currentScale);
+
+  // Recompute paths
+  if (worldData) {
+    const countries = topojson.feature(worldData, worldData.objects.countries);
+    const borders   = topojson.mesh(worldData, worldData.objects.countries, (a,b) => a!==b);
+    gLand.selectAll('path').each(function(d) {
+      d3.select(this).attr('d', path);
+    });
+  } else {
+    gLand.selectAll('path').attr('d', path);
+  }
+  gGraticule.selectAll('path').attr('d', path);
+  updateGlobePoints();
+}
+
+function setupGlobeDrag() {
+  const svgEl = document.getElementById('globe-svg');
+
+  svgEl.addEventListener('mousedown', e => {
+    isDragging    = true;
+    dragStart     = [e.clientX, e.clientY];
+    rotationStart = [...currentRotation];
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', e => {
+    if (!isDragging) return;
+    const dx = e.clientX - dragStart[0];
+    const dy = e.clientY - dragStart[1];
+    currentRotation[0] = rotationStart[0] + dx * 0.4;
+    currentRotation[1] = Math.max(-90, Math.min(90, rotationStart[1] - dy * 0.4));
+    redrawGlobe();
+  });
+  window.addEventListener('mouseup', () => { isDragging = false; });
+
+  // Touch support
+  svgEl.addEventListener('touchstart', e => {
+    isDragging    = true;
+    dragStart     = [e.touches[0].clientX, e.touches[0].clientY];
+    rotationStart = [...currentRotation];
+  }, {passive:true});
+  svgEl.addEventListener('touchmove', e => {
+    if (!isDragging) return;
+    const dx = e.touches[0].clientX - dragStart[0];
+    const dy = e.touches[0].clientY - dragStart[1];
+    currentRotation[0] = rotationStart[0] + dx * 0.4;
+    currentRotation[1] = Math.max(-90, Math.min(90, rotationStart[1] - dy * 0.4));
+    redrawGlobe();
+  }, {passive:true});
+  svgEl.addEventListener('touchend', () => { isDragging = false; }, {passive:true});
+}
+
+function setupGlobeZoom() {
+  const svgEl = document.getElementById('globe-svg');
+  svgEl.addEventListener('wheel', e => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.1 : 0.9;
+    currentScale = Math.max(80, Math.min(500, currentScale * factor));
+    redrawGlobe();
+  }, {passive:false});
+}
+
+function rotateGlobe(dLon, dLat) {
+  currentRotation[0] += dLon;
+  currentRotation[1] = Math.max(-90, Math.min(90, currentRotation[1] + dLat));
+  redrawGlobe();
+}
+
+function zoomGlobe(factor) {
+  currentScale = Math.max(80, Math.min(500, currentScale * factor));
+  redrawGlobe();
+}
+
+function resetGlobe() {
+  currentRotation = [0, -20];
+  currentScale    = 240;
+  minMagFilter    = 0;
+  document.getElementById('mag-slider').value   = '0';
+  document.getElementById('mag-filter-val').textContent = '0';
+  redrawGlobe();
+}
+
+function updateMagFilter(val) {
+  minMagFilter = parseFloat(val);
+  document.getElementById('mag-filter-val').textContent = parseFloat(val).toFixed(1);
+  updateGlobePoints();
+}
+
+function populateGlobeRecentList() {
+  const el = document.getElementById('globe-recent-list');
+  const top = [...allQuakes]
+    .filter(q => (q.magnitude || 0) >= 3)
+    .sort((a,b) => (b.magnitude||0) - (a.magnitude||0))
+    .slice(0, 15);
+
+  if (!top.length) {
+    el.innerHTML = `<div class="empty-state" style="padding:20px"><p>No significant events.</p></div>`;
+    return;
+  }
+
+  el.innerHTML = top.map(q => {
+    const col = magToColor(q.magnitude || 0);
+    return `<div class="globe-recent-item" onclick="flyToQuake(${q.longitude},${q.latitude})">
+      <div class="gri-dot" style="background:${col};box-shadow:0 0 6px ${col}55"></div>
+      <div class="gri-info">
+        <div class="gri-place">${q.place || 'Unknown'}</div>
+        <div class="gri-meta">${q.occurred_at || ''}</div>
+      </div>
+      <div class="gri-mag" style="color:${col}">M${(q.magnitude||0).toFixed(1)}</div>
+    </div>`;
+  }).join('');
+}
+
+function flyToQuake(lon, lat) {
+  // Animate rotation to center on this earthquake
+  const targetRot = [-lon, -lat];
+  const steps = 20;
+  let step = 0;
+  const startRot = [...currentRotation];
+  const timer = setInterval(() => {
+    step++;
+    const t = step / steps;
+    const ease = t < 0.5 ? 2*t*t : -1+(4-2*t)*t; // easeInOut
+    currentRotation[0] = startRot[0] + (targetRot[0] - startRot[0]) * ease;
+    currentRotation[1] = startRot[1] + (targetRot[1] - startRot[1]) * ease;
+    redrawGlobe();
+    if (step >= steps) clearInterval(timer);
+  }, 20);
+}
+</script>
+</body>
+</html>
